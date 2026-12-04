@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A TV screen with the "sending to it" waves in its lower left corner. Drawn inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- the screen: a rounded outline, open at the lower left where the waves are -->
+    <path
+        android:pathData="M31,50 V40 a5,5 0 0 1 5,-5 H72 a5,5 0 0 1 5,5 V68 a5,5 0 0 1 -5,5 H56"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- the waves -->
+    <path
+        android:pathData="M31,57.5 a15.5,15.5 0 0 1 15.5,15.5"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M31,65 a8,8 0 0 1 8,8"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M31,73 m-2.6,0 a2.6,2.6 0 1 0 5.2,0 a2.6,2.6 0 1 0 -5.2,0"
+        android:fillColor="#FFFFFF" />
+    <!-- a play mark on the screen -->
+    <path
+        android:pathData="M53,46.5 L63,52.5 L53,58.5 Z"
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineJoin="round" />
+</vector>

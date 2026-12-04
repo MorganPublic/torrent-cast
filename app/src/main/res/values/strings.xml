@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Torrent Cast</string>
+    <string name="channel_playback">Playing on the TV</string>
+    <string name="channel_playback_description">Shown while a video from this device is on the TV</string>
+</resources>

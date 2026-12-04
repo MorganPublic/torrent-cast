@@ -1,0 +1,18 @@
+*.iml
+.gradle
+.kotlin
+/.idea
+/local.properties
+build/
+/captures
+.externalNativeBuild
+.cxx
+*.jks
+*.keystore
+hs_err_pid*.log
+
+# The toolchain downloads and build folders of tools/build-ffmpeg.sh
+.native/
+
+# A built copy handed over for trying
+/*.apk

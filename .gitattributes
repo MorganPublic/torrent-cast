@@ -1,0 +1,7 @@
+# Text is kept with Unix line endings everywhere, so that a checkout is the same on every system
+# (bash does not run a script with Windows line endings). Batch files are the exception.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.so binary
+*.png binary
+*.jar binary
