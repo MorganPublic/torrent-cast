@@ -6,11 +6,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -40,8 +42,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.torrentcast.Controller
 import app.torrentcast.RemoteLinkState
@@ -67,49 +72,106 @@ fun RemoteCard(controller: Controller, model: MainViewModel, modifier: Modifier 
                 }
             }
         }
-        // The keys in one block of a remote's width, in the middle of the box however wide that is. They keep
-        // their places where writing runs from right to left: Left is on the left of every remote.
+        // The keys keep their places where writing runs from right to left: Left is on the left of every remote.
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Column(
-                Modifier.align(Alignment.CenterHorizontally).widthIn(max = 340.dp).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            val width = LocalBoxWidth.current
+            val height = LocalWindowHeight.current
+            val ring = RemoteShape.ring(width, height)
+            val system: @Composable (Dp) -> Unit = { key ->
+                KeyRow {
                     RoundKey(
-                        AppIcons.Power, "Power", { controller.key("POWER", "Power") }, label = "Power",
+                        AppIcons.Power, "Power", { controller.key("POWER", "Power") }, size = key, label = "Power",
                         container = MaterialTheme.colorScheme.errorContainer, content = MaterialTheme.colorScheme.onErrorContainer,
                     )
-                    RoundKey(AppIcons.Input, "Input", { controller.key("TV_INPUT", "Input") }, label = "Input")
-                    RoundKey(AppIcons.Settings, "The TV's settings", { controller.key("SETTINGS", "Settings") }, label = "Settings")
+                    RoundKey(AppIcons.Input, "Input", { controller.key("TV_INPUT", "Input") }, size = key, label = "Input")
+                    RoundKey(AppIcons.Settings, "The TV's settings", { controller.key("SETTINGS", "Settings") }, size = key, label = "Settings")
                 }
-                Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
-                    DPad(controller)
+            }
+            val moving: @Composable (Dp) -> Unit = { key ->
+                KeyRow {
+                    RoundKey(AppIcons.Back, "Back", { controller.key("BACK", "Back") }, size = key, label = "Back")
+                    RoundKey(AppIcons.Home, "Home", { controller.key("HOME", "Home") }, size = key, label = "Home")
+                    RoundKey(AppIcons.Menu, "Menu", { controller.key("MENU", "Menu") }, size = key, label = "Menu")
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    RoundKey(AppIcons.Back, "Back", { controller.key("BACK", "Back") }, label = "Back")
-                    RoundKey(AppIcons.Home, "Home", { controller.key("HOME", "Home") }, label = "Home")
-                    RoundKey(AppIcons.Menu, "Menu", { controller.key("MENU", "Menu") }, label = "Menu")
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    RoundKey(AppIcons.VolumeDown, "Volume down", { controller.volumeStep(false) }, label = "Vol −")
+            }
+            val sound: @Composable (Dp) -> Unit = { key ->
+                KeyRow {
+                    RoundKey(AppIcons.VolumeDown, "Volume down", { controller.volumeStep(false) }, size = key, label = "Vol −")
                     RoundKey(
                         if (volume.muted) AppIcons.VolumeOff else AppIcons.VolumeUp,
                         "Mute",
                         controller::toggleMute,
+                        size = key,
                         label = volume.percent?.let { if (volume.muted) "Muted" else "$it" } ?: "Mute",
                         container = if (volume.muted) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
                     )
-                    RoundKey(AppIcons.VolumeUp, "Volume up", { controller.volumeStep(true) }, label = "Vol +")
+                    RoundKey(AppIcons.VolumeUp, "Volume up", { controller.volumeStep(true) }, size = key, label = "Vol +")
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    RoundKey(AppIcons.Rewind, "Back 30 seconds", { controller.transport(Transport.REWIND) }, label = "« 30 s")
+            }
+            val video: @Composable (Dp) -> Unit = { key ->
+                KeyRow {
+                    RoundKey(AppIcons.Rewind, "Back 30 seconds", { controller.transport(Transport.REWIND) }, size = key, label = "« 30 s")
                     RoundKey(
                         if (playing.playing) AppIcons.Pause else AppIcons.Play,
                         "Play / Pause",
                         { controller.transport(Transport.TOGGLE) },
+                        size = key,
                         label = "Play / Pause",
                     )
-                    RoundKey(AppIcons.Forward, "Forward 30 seconds", { controller.transport(Transport.FORWARD) }, label = "30 s »")
+                    RoundKey(AppIcons.Forward, "Forward 30 seconds", { controller.transport(Transport.FORWARD) }, size = key, label = "30 s »")
+                }
+            }
+            when (RemoteShape.of(width, height)) {
+                // One block of a remote's width, in the middle of the box however wide that is.
+                RemoteShape.TALL -> Column(
+                    Modifier.align(Alignment.CenterHorizontally).widthIn(max = 340.dp).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    val key = keySize(min(width, 340.dp))
+                    system(key)
+                    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                        DPad(controller, ring)
+                    }
+                    moving(key)
+                    sound(key)
+                    video(key)
+                }
+                // A low window (a phone held sideways): the arrows beside the keys, so that the remote is
+                // on the screen without being moved up and down, or nearly so.
+                RemoteShape.BESIDE -> Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val keys = min(width - ring - BESIDE_GAP * 2, 240.dp)
+                    // Four rows are higher than the ring: the keys are smaller where that brings more of
+                    // them onto the screen at once.
+                    val key = min(keySize(keys), ((height - 152.dp) / 4 - 20.dp).coerceIn(44.dp, 56.dp))
+                    DPad(controller, ring)
+                    Column(Modifier.width(keys), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        system(key)
+                        moving(key)
+                        sound(key)
+                        video(key)
+                    }
+                }
+                // A low and wide one: the arrows in the middle, as on a game pad.
+                RemoteShape.ACROSS -> Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val keys = min((width - ring - BESIDE_GAP * 2) / 2, 220.dp)
+                    val key = keySize(keys)
+                    Column(Modifier.width(keys), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        system(key)
+                        moving(key)
+                    }
+                    DPad(controller, ring)
+                    Column(Modifier.width(keys), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        sound(key)
+                        video(key)
+                    }
                 }
             }
         }
@@ -132,17 +194,29 @@ fun RemoteCard(controller: Controller, model: MainViewModel, modifier: Modifier 
     }
 }
 
-/** The ring of arrows with OK in the middle. */
+/** Three keys in a row, the outer two at its ends. */
 @Composable
-private fun DPad(controller: Controller) {
+private fun KeyRow(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, content = content)
+}
+
+/** How large a key is where three of them share a row [row] wide: its usual size, or what the row has room for. */
+private fun keySize(row: Dp): Dp = ((row - 16.dp) / 3).coerceIn(40.dp, 56.dp)
+
+private val BESIDE_GAP = 16.dp
+
+/** The ring of arrows with OK in the middle, [size] across: everything in it is as large as that leaves it. */
+@Composable
+private fun DPad(controller: Controller, size: Dp = RemoteShape.RING) {
+    val scale = size / RemoteShape.RING
     Box(
-        Modifier.size(228.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center,
     ) {
-        Arrow(AppIcons.Up, "Up", Modifier.align(Alignment.TopCenter)) { controller.key("DPAD_UP", "Up") }
-        Arrow(AppIcons.Down, "Down", Modifier.align(Alignment.BottomCenter)) { controller.key("DPAD_DOWN", "Down") }
-        Arrow(AppIcons.Left, "Left", Modifier.align(Alignment.CenterStart)) { controller.key("DPAD_LEFT", "Left") }
-        Arrow(AppIcons.Right, "Right", Modifier.align(Alignment.CenterEnd)) { controller.key("DPAD_RIGHT", "Right") }
+        Arrow(AppIcons.Up, "Up", scale, Modifier.align(Alignment.TopCenter)) { controller.key("DPAD_UP", "Up") }
+        Arrow(AppIcons.Down, "Down", scale, Modifier.align(Alignment.BottomCenter)) { controller.key("DPAD_DOWN", "Down") }
+        Arrow(AppIcons.Left, "Left", scale, Modifier.align(Alignment.CenterStart)) { controller.key("DPAD_LEFT", "Left") }
+        Arrow(AppIcons.Right, "Right", scale, Modifier.align(Alignment.CenterEnd)) { controller.key("DPAD_RIGHT", "Right") }
         val haptics = LocalHapticFeedback.current
         Surface(
             onClick = {
@@ -153,19 +227,21 @@ private fun DPad(controller: Controller) {
             color = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
             shadowElevation = 3.dp,
-            modifier = Modifier.size(88.dp),
+            modifier = Modifier.size(88.dp * scale),
         ) {
-            Box(contentAlignment = Alignment.Center) { Text("OK", style = MaterialTheme.typography.titleLarge) }
+            Box(contentAlignment = Alignment.Center) {
+                Text("OK", style = if (scale < 0.75f) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
+            }
         }
     }
 }
 
 @Composable
-private fun Arrow(icon: ImageVector, description: String, modifier: Modifier, onClick: () -> Unit) {
+private fun Arrow(icon: ImageVector, description: String, scale: Float, modifier: Modifier, onClick: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     Box(
         modifier
-            .size(70.dp)
+            .size(70.dp * scale)
             .clip(CircleShape)
             .clickable(role = Role.Button) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -173,7 +249,7 @@ private fun Arrow(icon: ImageVector, description: String, modifier: Modifier, on
             },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = description, modifier = Modifier.size(38.dp), tint = MaterialTheme.colorScheme.onSurface)
+        Icon(icon, contentDescription = description, modifier = Modifier.size(38.dp * scale), tint = MaterialTheme.colorScheme.onSurface)
     }
 }
 

@@ -9,12 +9,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -43,6 +47,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +56,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -130,7 +136,14 @@ fun LibraryCard(controller: Controller, modifier: Modifier = Modifier) {
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Delete this download?") },
-            text = { Text("\"${item.name}\" (${Downloads.bytes(item.size)}) is removed from this device.", style = MaterialTheme.typography.bodyMedium) },
+            text = {
+                // A name can be long, and a screen low.
+                Text(
+                    "\"${item.name}\" (${Downloads.bytes(item.size)}) is removed from this device.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            },
             confirmButton = {
                 Button(onClick = {
                     deleting = null
@@ -147,8 +160,8 @@ fun LibraryCard(controller: Controller, modifier: Modifier = Modifier) {
 private fun LibraryRow(controller: Controller, item: LibraryItem, now: Long, keepDays: Int, coming: Boolean, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val ready = item.ready
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+    val words: @Composable (Modifier) -> Unit = { place ->
+        Column(place) {
             Text(item.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val left = item.daysLeft(now, keepDays)?.takeIf { !coming }?.let { if (it == 0) "expires today" else "${days(it)} left" }
             Text(
@@ -164,7 +177,8 @@ private fun LibraryRow(controller: Controller, item: LibraryItem, now: Long, kee
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (coming) return@Row
+    }
+    val buttons: @Composable () -> Unit = {
         when {
             !ready -> OutlinedButton(onClick = { controller.downloads.resume(item) }, contentPadding = ButtonPadding) { Text("Continue downloading") }
             item.position >= 30 -> FilledTonalButton(onClick = { controller.downloads.play(item, fromStart = false, queue = false) }, contentPadding = ButtonPadding) {
@@ -194,11 +208,24 @@ private fun LibraryRow(controller: Controller, item: LibraryItem, now: Long, kee
             }
         }
     }
+    // In a narrow box (a phone held upright) the button would leave the name a word a line: it goes under it there.
+    if (narrowerThan(420.dp)) {
+        Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = if (coming) 10.dp else 2.dp)) {
+            words(Modifier.fillMaxWidth())
+            if (!coming) Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) { buttons() }
+        }
+    } else {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            words(Modifier.weight(1f).padding(end = 8.dp))
+            if (!coming) buttons()
+        }
+    }
 }
 
 private fun days(count: Int): String = if (count == 1) "1 day" else "$count days"
 
 /** The questions a download waits on: no VPN, and which video of several. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DownloadDialogs(controller: Controller) {
     val ask by controller.downloads.ask.collectAsStateWithLifecycle()
@@ -210,57 +237,70 @@ fun DownloadDialogs(controller: Controller) {
     var covered by remember(ask) { mutableStateOf(false) }
     when (val question = ask) {
         null -> Unit
-        is DownloadAsk.NoVpn -> AlertDialog(
-            onDismissRequest = { controller.downloads.answerVpn(false) },
-            title = { Text(if (question.canConnect) "Connect the VPN for this download?" else "Download without a VPN?") },
-            text = {
-                NothingOverThisDialog()
-                // A VPN that is up but takes only some addresses (or leaves this app out) is not one for torrents.
-                val none = when {
-                    question.partial -> "A VPN is on, but not all of this app's internet traffic goes through it, so torrents are not tied to it."
-                    question.other -> "A VPN is on, but it leaves this app out, so torrents do not go through it."
-                    else -> "No VPN is connected."
-                }
-                val told = if (question.canConnect) {
-                    // Android allows one VPN at a time.
-                    val ends = if (question.other) " That ends the VPN that is on now: Android allows one at a time." else ""
-                    "$none Torrent Cast can connect its own, from your WireGuard file, for as long as " +
-                        "the download takes.$ends Without a VPN, everyone sharing this torrent sees your own internet address."
-                } else {
-                    "$none Without one, everyone sharing this torrent sees your own " +
-                        "internet address. To use one, press Cancel, then add a WireGuard file under Settings or " +
-                        "connect your VPN app (set to carry all traffic), and cast the link again: the download then " +
-                        "goes through the VPN, and waits whenever it drops."
-                }
-                Text(if (covered) "$told\n\n$COVERED" else told, style = MaterialTheme.typography.bodyMedium)
-            },
-            confirmButton = {
-                Column(horizontalAlignment = Alignment.End) {
-                    if (question.canConnect) {
-                        Button(onClick = {
-                            val intent = controller.tunnel.consent()
-                            if (intent == null) {
-                                controller.downloads.answerVpn(true, connect = true)
-                            } else {
-                                // A device that cannot show Android's question says so, where it would otherwise
-                                // end the app; the download is not started without its VPN.
-                                runCatching { allow.launch(intent) }.onFailure {
-                                    controller.downloads.answerVpn(false)
-                                    controller.vpnNotAllowed()
-                                }
+        is DownloadAsk.NoVpn -> {
+            val buttons: @Composable () -> Unit = {
+                if (question.canConnect) {
+                    Button(onClick = {
+                        val intent = controller.tunnel.consent()
+                        if (intent == null) {
+                            controller.downloads.answerVpn(true, connect = true)
+                        } else {
+                            // A device that cannot show Android's question says so, where it would otherwise
+                            // end the app; the download is not started without its VPN.
+                            runCatching { allow.launch(intent) }.onFailure {
+                                controller.downloads.answerVpn(false)
+                                controller.vpnNotAllowed()
                             }
-                        }) { Text("Connect the VPN and download") }
-                        TextButton(onClick = { controller.downloads.answerVpn(false) }) { Text("Cancel") }
-                    } else {
-                        Button(onClick = { controller.downloads.answerVpn(false) }) { Text("Cancel") }
-                    }
-                    // The two that give the protection up are not pressed through another app's window.
-                    val guard = Modifier.notThroughAnotherApp { covered = true }
-                    TextButton(onClick = { controller.downloads.answerVpn(true) }, modifier = guard) { Text("Download this once without") }
-                    TextButton(onClick = { controller.downloads.answerVpn(true, always = true) }, modifier = guard) { Text("Always allow without") }
+                        }
+                    }) { Text("Connect the VPN and download") }
+                    TextButton(onClick = { controller.downloads.answerVpn(false) }) { Text("Cancel") }
+                } else {
+                    Button(onClick = { controller.downloads.answerVpn(false) }) { Text("Cancel") }
                 }
-            },
-        )
+                // The two that give the protection up are not pressed through another app's window.
+                val guard = Modifier.notThroughAnotherApp { covered = true }
+                TextButton(onClick = { controller.downloads.answerVpn(true) }, modifier = guard) { Text("Download this once without") }
+                TextButton(onClick = { controller.downloads.answerVpn(true, always = true) }, modifier = guard) { Text("Always allow without") }
+            }
+            // The words are moved up and down where the screen has no room for all of them. On a low screen (a
+            // phone held sideways) the buttons, one under the other, would leave the words none at all: there
+            // the question takes the width the screen has, and the buttons follow the words side by side and
+            // move with them.
+            val low = LocalConfiguration.current.screenHeightDp.dp < ScreenLayout.LOW
+            AlertDialog(
+                onDismissRequest = { controller.downloads.answerVpn(false) },
+                modifier = if (low) Modifier.padding(horizontal = 24.dp) else Modifier,
+                properties = DialogProperties(usePlatformDefaultWidth = !low),
+                title = { Text(if (question.canConnect) "Connect the VPN for this download?" else "Download without a VPN?") },
+                text = {
+                    NothingOverThisDialog()
+                    // A VPN that is up but takes only some addresses (or leaves this app out) is not one for torrents.
+                    val none = when {
+                        question.partial -> "A VPN is on, but not all of this app's internet traffic goes through it, so torrents are not tied to it."
+                        question.other -> "A VPN is on, but it leaves this app out, so torrents do not go through it."
+                        else -> "No VPN is connected."
+                    }
+                    val told = if (question.canConnect) {
+                        // Android allows one VPN at a time.
+                        val ends = if (question.other) " That ends the VPN that is on now: Android allows one at a time." else ""
+                        "$none Torrent Cast can connect its own, from your WireGuard file, for as long as " +
+                            "the download takes.$ends Without a VPN, everyone sharing this torrent sees your own internet address."
+                    } else {
+                        "$none Without one, everyone sharing this torrent sees your own " +
+                            "internet address. To use one, press Cancel, then add a WireGuard file under Settings or " +
+                            "connect your VPN app (set to carry all traffic), and cast the link again: the download then " +
+                            "goes through the VPN, and waits whenever it drops."
+                    }
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(if (covered) "$told\n\n$COVERED" else told, style = MaterialTheme.typography.bodyMedium)
+                        if (low) {
+                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) { buttons() }
+                        }
+                    }
+                },
+                confirmButton = { if (!low) Column(horizontalAlignment = Alignment.End) { buttons() } },
+            )
+        }
         is DownloadAsk.Pick -> AlertDialog(
             onDismissRequest = { controller.downloads.pick(null) },
             title = { Text("Which video?") },
@@ -321,6 +361,7 @@ fun SettingsPlayer(controller: Controller, model: MainViewModel, modifier: Modif
 }
 
 /** Settings of torrent downloads: the VPN, playing while downloading, how long downloads are kept. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsDownloads(controller: Controller, pickers: Pickers, modifier: Modifier = Modifier) {
     val settings by controller.settings.collectAsStateWithLifecycle()
@@ -372,7 +413,7 @@ fun SettingsDownloads(controller: Controller, pickers: Pickers, modifier: Modifi
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             when (state) {
                 BuiltInVpn.State.NoFile ->
                     FilledTonalButton(onClick = pickers.vpnFile, contentPadding = ButtonPadding) { Text("Add a WireGuard file…") }

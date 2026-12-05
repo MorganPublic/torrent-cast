@@ -82,6 +82,18 @@ fun TvCard(controller: Controller, onFind: () -> Unit, modifier: Modifier = Modi
     val remoteLine by controller.remoteLine.collectAsStateWithLifecycle()
     val remoteState by controller.remoteState.collectAsStateWithLifecycle()
     Section("", modifier) {
+        val chosen = settings.device.isNotEmpty()
+        // Find… stands beside the TV's name where the box has room for both; in a narrow one (a phone held
+        // upright) it goes under the two lines, with the other buttons. The words that say to press it are
+        // longer than a TV's name and address, so they need a wider box.
+        val findBelow = narrowerThan(if (chosen) 280.dp else 340.dp)
+        val findButton: @Composable () -> Unit = {
+            if (chosen) {
+                FilledTonalButton(onClick = onFind, contentPadding = ButtonPadding) { IconLabel(AppIcons.Search, "Find…") }
+            } else {
+                Button(onClick = onFind, contentPadding = ButtonPadding) { IconLabel(AppIcons.Search, "Find…") }
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
@@ -92,34 +104,35 @@ fun TvCard(controller: Controller, onFind: () -> Unit, modifier: Modifier = Modi
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (settings.device.isEmpty()) "No TV chosen yet" else settings.deviceName.ifEmpty { settings.device },
+                    if (chosen) settings.deviceName.ifEmpty { settings.device } else "No TV chosen yet",
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (settings.device.isEmpty()) "Press Find… to look for it on your home network" else settings.device,
+                    if (chosen) settings.device else "Press Find… to look for it on your home network",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            if (settings.device.isEmpty()) {
-                Button(onClick = onFind, contentPadding = ButtonPadding) { IconLabel(AppIcons.Search, "Find…") }
-            } else {
-                FilledTonalButton(onClick = onFind, contentPadding = ButtonPadding) { IconLabel(AppIcons.Search, "Find…") }
+            if (!findBelow) {
+                Spacer(Modifier.width(8.dp))
+                findButton()
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             StatusRow(castLine)
             StatusRow(remoteLine)
         }
-        if (settings.device.isNotEmpty()) {
+        if (chosen || findBelow) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                OutlinedButton(onClick = controller::refresh, contentPadding = ButtonPadding) { IconLabel(AppIcons.Refresh, "Refresh") }
-                OutlinedButton(onClick = controller::wake, contentPadding = ButtonPadding) { IconLabel(AppIcons.Power, "Wake TV") }
-                if (remoteState == RemoteLinkState.UNPAIRED) {
-                    Button(onClick = controller::startPairing, contentPadding = ButtonPadding) { IconLabel(AppIcons.Remote, "Pair…") }
+                if (findBelow) findButton()
+                if (chosen) {
+                    OutlinedButton(onClick = controller::refresh, contentPadding = ButtonPadding) { IconLabel(AppIcons.Refresh, "Refresh") }
+                    OutlinedButton(onClick = controller::wake, contentPadding = ButtonPadding) { IconLabel(AppIcons.Power, "Wake TV") }
+                    if (remoteState == RemoteLinkState.UNPAIRED) {
+                        Button(onClick = controller::startPairing, contentPadding = ButtonPadding) { IconLabel(AppIcons.Remote, "Pair…") }
+                    }
                 }
             }
         }
@@ -211,13 +224,13 @@ fun SendCard(controller: Controller, model: MainViewModel, onBrowse: () -> Unit,
             Text("Play with", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             PlayerChoice(controller, Modifier.weight(1f))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val castButton: @Composable (Modifier) -> Unit = { place ->
             Button(
                 onClick = {
                     focus.clearFocus()
                     controller.cast(source())
                 },
-                modifier = Modifier.weight(1.15f).height(52.dp),
+                modifier = place.height(52.dp),
                 enabled = !casting,
                 contentPadding = ButtonPadding,
             ) {
@@ -231,6 +244,8 @@ fun SendCard(controller: Controller, model: MainViewModel, onBrowse: () -> Unit,
                     IconLabel(AppIcons.Cast, "Cast to TV")
                 }
             }
+        }
+        val queueButton: @Composable (Modifier) -> Unit = { place ->
             FilledTonalButton(
                 onClick = {
                     focus.clearFocus()
@@ -245,9 +260,22 @@ fun SendCard(controller: Controller, model: MainViewModel, onBrowse: () -> Unit,
                         }
                     }
                 },
-                modifier = Modifier.weight(1f).height(52.dp),
+                modifier = place.height(52.dp),
                 contentPadding = ButtonPadding,
             ) { IconLabel(AppIcons.QueueAdd, "Add to queue") }
+        }
+        // Side by side where both have room for their words; one under the other in a narrow box, where
+        // "Add to queue" would be cut short.
+        if (narrowerThan(330.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                castButton(Modifier.fillMaxWidth())
+                queueButton(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                castButton(Modifier.weight(1.15f))
+                queueButton(Modifier.weight(1f))
+            }
         }
     }
 }
@@ -273,6 +301,7 @@ fun PlayerChoice(controller: Controller, modifier: Modifier = Modifier) {
 }
 
 /** What is on the TV, where it is, and the buttons that steer it. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NowPlayingCard(controller: Controller, onSubtitleFile: () -> Unit, modifier: Modifier = Modifier) {
     val playing by controller.nowPlaying.collectAsStateWithLifecycle()
@@ -296,28 +325,38 @@ fun NowPlayingCard(controller: Controller, onSubtitleFile: () -> Unit, modifier:
             }
         }
         PositionRow(controller, playing)
+        // The five keys at their usual size where the box has room for them, and as large as it leaves them
+        // in a narrower one (a small phone, half a screen).
+        val fit = ((LocalBoxWidth.current - KEYS_APART * 6) / KEYS_WIDE).coerceIn(0.6f, 1f)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Top) {
-            RoundKey(AppIcons.Stop, "Stop", { controller.transport(Transport.STOP) }, label = "Stop")
-            RoundKey(AppIcons.Rewind, "Back 30 seconds", { controller.transport(Transport.REWIND) }, label = "« 30 s")
+            RoundKey(AppIcons.Stop, "Stop", { controller.transport(Transport.STOP) }, size = 56.dp * fit, label = "Stop")
+            RoundKey(AppIcons.Rewind, "Back 30 seconds", { controller.transport(Transport.REWIND) }, size = 56.dp * fit, label = "« 30 s")
             RoundKey(
                 if (playing.playing) AppIcons.Pause else AppIcons.Play,
                 "Play / Pause",
                 { controller.transport(Transport.TOGGLE) },
-                size = 68.dp,
+                size = 68.dp * fit,
                 container = MaterialTheme.colorScheme.primary,
                 content = MaterialTheme.colorScheme.onPrimary,
             )
-            RoundKey(AppIcons.Forward, "Forward 30 seconds", { controller.transport(Transport.FORWARD) }, label = "30 s »")
-            RoundKey(AppIcons.Next, "Next in the queue", controller::next, label = "Next", enabled = queue.isNotEmpty())
+            RoundKey(AppIcons.Forward, "Forward 30 seconds", { controller.transport(Transport.FORWARD) }, size = 56.dp * fit, label = "30 s »")
+            RoundKey(AppIcons.Next, "Next in the queue", controller::next, size = 56.dp * fit, label = "Next", enabled = queue.isNotEmpty())
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         VolumeRow(controller, volume.percent, volume.muted, volume.busy)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SubtitlesButton(controller, menu, onSubtitleFile)
             if (sound.tracks.size > 1) SoundButton(controller, sound)
         }
     }
 }
+
+/**
+ * The five keys under the video's position: how wide they are together at their usual size, and the least
+ * that is left between two of them and at either end of the row.
+ */
+private val KEYS_WIDE = 56.dp * 4 + 68.dp
+private val KEYS_APART = 8.dp
 
 /**
  * Where the video is, and the slider that moves it. On its own, so that the clock that moves it twice a
@@ -547,17 +586,20 @@ fun QueueCard(controller: Controller, modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.Medium,
             )
         }
+        // In a narrow box the four buttons would leave a name a few letters: they go under it there.
+        val under = narrowerThan(400.dp)
         Column {
             queue.forEachIndexed { index, item ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                val number: @Composable () -> Unit = {
                     Text(
                         "${index + 1}",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.width(24.dp),
                     )
-                    Text(item.label, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                }
+                val buttons: @Composable () -> Unit = {
                     IconButton(onClick = { controller.playNow(item.id) }) { Icon(AppIcons.Play, contentDescription = "Play now") }
                     IconButton(onClick = { controller.moveInQueue(item.id, -1) }, enabled = index > 0) {
                         Icon(AppIcons.Up, contentDescription = "Move up")
@@ -566,6 +608,21 @@ fun QueueCard(controller: Controller, modifier: Modifier = Modifier) {
                         Icon(AppIcons.Down, contentDescription = "Move down")
                     }
                     IconButton(onClick = { controller.removeFromQueue(item.id) }) { Icon(AppIcons.Delete, contentDescription = "Remove from the queue") }
+                }
+                if (under) {
+                    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                        Row(verticalAlignment = Alignment.Top) {
+                            number()
+                            Text(item.label, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        }
+                        Row(Modifier.align(Alignment.End)) { buttons() }
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        number()
+                        Text(item.label, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        buttons()
+                    }
                 }
             }
         }

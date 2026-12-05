@@ -3,6 +3,7 @@ package app.torrentcast.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -21,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -30,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -69,22 +74,30 @@ fun Section(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
-        Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (title.isNotEmpty() || trailing != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    trailing?.invoke()
+        // What is in the box is told how wide the box is: a row that does not fit a narrow one is set out
+        // otherwise there (see narrowerThan), whatever the screen around the box is.
+        BoxWithConstraints {
+            CompositionLocalProvider(LocalBoxWidth provides roomAcross() - BoxPadding * 2) {
+                Column(Modifier.padding(horizontal = BoxPadding, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (title.isNotEmpty() || trailing != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            trailing?.invoke()
+                        }
+                    }
+                    content()
                 }
             }
-            content()
         }
     }
 }
+
+private val BoxPadding = 18.dp
 
 /** A status line with its coloured dot ("Cast: connected — YouTube"). */
 @Composable
@@ -133,13 +146,21 @@ fun RoundKey(
             }
         }
         if (label != null) {
-            Text(
-                label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // The word takes the key's width in the row and may reach half a key past it, a quarter at either
+            // side: the keys keep their places whatever the word is and however large the letters are set.
+            // Words that have no room there ("Play / Pause" under a small key, or in large letters) go on
+            // two lines; one word alone is cut short.
+            LettersUpTo(1.3f) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = if (' ' in label) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.width(size).wrapContentWidth(unbounded = true).widthIn(max = size * 1.5f),
+                )
+            }
         }
     }
 }

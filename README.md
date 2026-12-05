@@ -11,12 +11,14 @@ no analytics, and there is no server of its own anywhere. The third-party parts 
 libraries are the torrent engine, libtorrent (through `libtorrent4j`); WireGuard's own library for Android
 apps, for the built-in VPN; and a small FFmpeg (see [FFmpeg](#ffmpeg)).
 
-Version 1.0, package `app.torrentcast`, Android 9 (API 28) and newer. The APK is under
-[Releases](../../releases); see [Install](#install).
+Version 1.1, package `app.torrentcast`, Android 9 (API 28) and newer. The APK is under
+[Releases](../../releases); see [Install](#install). 1.1 lays the screens out for phones and for windows of
+any size; nothing else is changed from 1.0.
 
 ![The tablet layout](docs/screenshots/tablet-light.png)
 
-More: [dark](docs/screenshots/tablet-dark.png), [phone width](docs/screenshots/phone-dark.png).
+More: [dark](docs/screenshots/tablet-dark.png), [a phone](docs/screenshots/phone-dark.png),
+[the remote on a phone held sideways](docs/screenshots/phone-sideways.png).
 
 ## What is in it
 
@@ -36,12 +38,25 @@ More: [dark](docs/screenshots/tablet-dark.png), [phone width](docs/screenshots/p
 | Keyboard | With a keyboard attached, the arrow keys, Enter, Backspace, Esc, Space, + − and M steer the TV. |
 | Background | While the TV is fetching a file from the device, a queue is waiting, or a torrent is downloading, a notification keeps the app going, with Play/Pause, Stop and Next, or the download's progress and Cancel. |
 
-Wide windows (840 dp and up) show casting and the remote side by side, with TV, Downloads and Settings at
-the left; narrow ones have tabs at the bottom. Light and dark follow the system.
+The screens are laid out for the window the app has, whatever the device, and again when the window
+changes (a device turned, a screen shared with another app, a Chromebook's window made smaller):
+
+| The window | How it is laid out |
+|---|---|
+| Narrower than 600 dp: a phone held upright | One pane, with Cast, Remote, Downloads and Settings along the bottom. |
+| From 600 dp wide: a small tablet, a tablet held upright | One pane in the middle, no wider than 720 dp, with the four at the left. |
+| From 840 dp wide: a tablet held sideways, a Chromebook | Casting and the remote side by side, with TV, Downloads and Settings at the left. |
+| Lower than 480 dp, whatever its width: a phone held sideways | One pane. The four are at the left where the window is 480 dp wide or more. On Remote, the keys come first, with the arrows beside the rows of keys or, where there is room, between them. |
+
+Inside a box, a row that has no room is set out otherwise: buttons go one under the other or on a second
+line, a queue entry's buttons go under its name, and the keys under Now playing get smaller. Letters set
+larger in Android's settings count for that; the words under icons grow with them up to 1.3 times and no
+further. The sizes are the window's, in dp, so a device set to show more on its display gets the layout
+there is room for. What a pane holds stays when a phone is turned. Light and dark follow the system.
 
 ## Install
 
-Download `TorrentCast-1.0.apk` from [Releases](../../releases). It is for ARM processors, 64-bit and 32-bit,
+Download `TorrentCast-1.1.apk` from [Releases](../../releases). It is for ARM processors, 64-bit and 32-bit,
 which is what Android tablets and phones have.
 
 **An Android tablet or phone:** open the APK on the device from the Files app (Android asks once to allow
@@ -49,7 +64,7 @@ installing from there). Or, with USB debugging on and the device plugged in to a
 platform tools:
 
 ```
-adb install -r TorrentCast-1.0.apk
+adb install -r TorrentCast-1.1.apk
 ```
 
 **A Chromebook:** an APK that is not from the Play Store needs ADB debugging for Android apps switched on
@@ -59,7 +74,7 @@ or AMD Chromebook the APK from Releases says that torrents do not work on the de
 still does; a build of your own with `-PwithEmulator` (see [Building it](#building-it)) has them.
 
 **The signing key.** The APK from Releases is signed with a key made for Torrent Cast alone; the release
-notes give the SHA-256 of its certificate, and `apksigner verify --print-certs TorrentCast-1.0.apk` shows the
+notes give the SHA-256 of its certificate, and `apksigner verify --print-certs TorrentCast-1.1.apk` shows the
 one an APK carries. Android puts an update over the app only when both are signed with the same key: a later
 APK from Releases goes over an earlier one, but a build of your own does not go over one from Releases, nor
 the other way round. Uninstall first then, which also removes the app's settings and downloads.
@@ -335,6 +350,56 @@ repository's Security tab.
 
 ## How far it has been tested
 
+**Version 1.1** changes how the screens are laid out and nothing else: what the app says to a TV, torrents,
+the VPN and the app's server are those of 1.0, and what is said of 1.0 below holds for them as it stood. The
+layouts were tried in an emulator alone, one Android 17 tablet whose display was set to other sizes, against
+the stand-in TV. **1.1 has not been run on a real phone, tablet, Chromebook or TV.**
+
+Tried there, with test builds while the layouts were written:
+
+- displays of 320 × 569, 360 × 640 and 412 × 915 dp (phones held upright), 640 × 360 and 915 × 412 (held
+  sideways), 600 × 960 and 800 × 1280 (tablets held upright) and 1280 × 800 (a tablet held sideways), the
+  app going from one to the next while it ran
+- on each: the four destinations at the bottom or at the left; the TV's box, Send to the TV and Now playing
+  with a link playing on the stand-in TV; the remote's keys in one block, beside the arrows (640 × 360) and
+  at both sides of them (915 × 412)
+- a queue of two behind the video that played, one with a long name: on a phone its buttons under the name
+- Settings on the narrowest and the widest display, and on a phone held sideways
+- the Find dialog and the "Download without a VPN?" question on the low displays, which have no room for
+  all of their words: both can be moved up and down, and the question's buttons stand side by side there
+- letters set to 1.3 times their size, on the 360 × 640 display: Cast, Remote and Settings
+
+Then the kind of file that is under Releases, built from this code and signed with the same key, was run
+there three times while the last corrections (the next paragraph) went in. Before them: the first-run
+questions, a TV chosen by its address, a link cast, and the screens at 360 × 640, 640 × 360 and 1280 × 800.
+With all but the last of them: a phone turned both ways with its keyboard up, which kept what had been
+typed into the remote's box and where the pane stood. With all of them, and no TV chosen: the screens at
+360 × 640, 640 × 360, 915 × 412 and 1280 × 800, and letters at twice their size on the remote and the
+destinations' names, upright and sideways.
+
+The last corrections came from reading the changes through once more. The panes stand at one place in the
+layout whichever way a phone is held (before, turning it built the pane anew: it began at its top again,
+and text typed and not yet sent was gone). A key's words go on two lines where one has no room. The words
+under icons stop growing at 1.3 times: at twice their size "Po…" was left of Power.
+
+A fault was found on the way and corrected. After a display is set to show more or less (Android's "display
+size": the same pixels, counted as other dp), the layout was chosen for the display as it had been before
+the change: two panes could stand squeezed into a phone's width until the next change. 1.0 reads the width
+in the same way and must have the fault too; that was not tried.
+
+Not tried, besides any real device:
+
+- a phone's cut-out and rounded corners (the app keeps clear of what Android reports for them), a foldable,
+  two apps sharing a screen, a Chromebook's window as it is made smaller. For windows like these the rules
+  are tested as rules (the unit tests name window sizes and the layout each gets), not seen on a screen
+- Downloads with downloads in it on a narrow screen, and the pairing dialog on a low one: a download's
+  buttons go under its words, and the dialog can be moved up and down, as elsewhere; neither was looked at
+- letters at twice their size anywhere but on the remote and the destinations' names
+
+Known and left as in 1.0: a tablet turned between one pane and two builds its panes anew, so text typed
+into the remote's box and not yet sent is gone then. On a phone held sideways with its keyboard up there is
+room for little more than the box that is typed into.
+
 Torrent Cast 1.0 is the first public release of an app that was written and tried in private before. Most of
 the testing was done in an emulator, with stand-ins for the TV. The last changes before this release, a
 security review of everything the app takes from the network, from a torrent and from other apps, and a new
@@ -495,6 +560,7 @@ download; and torrents played by Kodi, with the position, play/pause, skipping a
 
 **Not yet tested on real hardware, or known from use only and not from a test:**
 
+- **The layouts of 1.1,** on any device: see the top of this part.
 - **Everything the security review changed:** the stricter checks of addresses, names and answers, the
   subtitles written anew, the server that answers the TV alone, Kodi's password kept for one TV, the
   settings written in one piece, the permission questions, the look at how a torrent's file begins, both
@@ -600,10 +666,11 @@ converted videos are kept, for as long as downloads are kept, in the app's own s
 .\build.ps1 testDebugUnitTest
 ```
 
-The unit tests (155 of them): protocol bytes against reference bytes made by other people's
+The unit tests (164 of them): protocol bytes against reference bytes made by other people's
 implementations of the same protocols, `pychromecast` and `androidtvremote2` (`tools/vectors.py` prints
 them); the Cast client and the remote against scripted peers; the media server; the subtitle converters; the
-rules for links, addresses and names; the settings; the downloads library; Kodi's remote control and a video
+rules for links, addresses and names; which layout a window of a given size gets; the settings; the
+downloads library; Kodi's remote control and a video
 followed in it against a stand-in for Kodi inside the tests (`FakeKodi`); and the torrent engine against a
 seeder inside the test itself over 127.0.0.1 (no DHT, no tracker). The torrent engine's test runs on Windows
 only (it loads libtorrent's Windows library) and is skipped elsewhere. Nothing leaves the computer.
@@ -642,7 +709,7 @@ app/src/main/java/app/torrentcast/
   net/                 network helpers; Vpn (the guard), BuiltInVpn (the app's own VPN), TunnelRoutes
                        (what a VPN carries)
   proto/, data/        protobuf encoding, settings
-  ui/                  the screens
+  ui/                  the screens; Layout.kt has the rules for which layout a window gets
 app/src/main/assets/   the licences the app shows
 tools/                 build-ffmpeg.sh (with bin2c.sh), seed.ps1, vectors.py
 ```

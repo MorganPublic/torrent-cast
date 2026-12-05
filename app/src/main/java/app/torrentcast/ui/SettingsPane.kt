@@ -2,6 +2,7 @@ package app.torrentcast.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -138,14 +139,14 @@ fun SettingsDevice(controller: Controller, model: MainViewModel, modifier: Modif
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        val box: @Composable (Modifier) -> Unit = { place ->
             OutlinedTextField(
                 value = typed,
                 onValueChange = {
                     typed = it.filter { c -> c.isDigit() || c == '.' }.take(15)
                     wrong = false
                 },
-                modifier = Modifier.weight(1f).onFocusChanged { typing(it.isFocused) },
+                modifier = place.onFocusChanged { typing(it.isFocused) },
                 label = { Text("This device's address") },
                 placeholder = { Text(found ?: "192.168.1.20") },
                 singleLine = true,
@@ -155,7 +156,8 @@ fun SettingsDevice(controller: Controller, model: MainViewModel, modifier: Modif
                 } else null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
             )
-            Spacer(Modifier.width(8.dp))
+        }
+        val save: @Composable () -> Unit = {
             FilledTonalButton(
                 onClick = {
                     wrong = !controller.setOwnAddress(typed)
@@ -163,6 +165,19 @@ fun SettingsDevice(controller: Controller, model: MainViewModel, modifier: Modif
                 },
                 enabled = typed != settings.ownAddress,
             ) { Text("Save") }
+        }
+        // Save stands beside the box where that leaves the box room for the words in it, and under it otherwise.
+        if (narrowerThan(310.dp)) {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                box(Modifier.fillMaxWidth())
+                save()
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                box(Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
+                save()
+            }
         }
     }
 }

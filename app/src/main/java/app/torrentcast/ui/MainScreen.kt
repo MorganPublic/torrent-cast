@@ -37,6 +37,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,8 +62,10 @@ enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 /**
- * The whole screen. Narrow (a phone, a small window): one pane at a time, chosen at the bottom. Wide (a
- * tablet, a Chromebook): casting and the remote side by side.
+ * The whole screen, set out for the window it has ([ScreenLayout]). A phone held upright: one pane at a time,
+ * chosen at the bottom. A wide and high window (a tablet, a Chromebook): casting and the remote side by side,
+ * the destinations at the left. Between the two (a small tablet held upright, a phone held sideways, a window
+ * that shares the screen): one pane at a time, in the middle, with the destinations at the left.
  */
 @Composable
 fun MainScreen(controller: Controller, model: MainViewModel, networkAllowed: Boolean, onAllowNetwork: () -> Unit) {
@@ -84,102 +87,65 @@ fun MainScreen(controller: Controller, model: MainViewModel, networkAllowed: Boo
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        val wide = maxWidth >= 840.dp
-        SideEffect { model.wide = wide }
-        if (wide) {
-            Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                NavigationRail(containerColor = MaterialTheme.colorScheme.background) {
-                    Spacer(Modifier.height(12.dp))
-                    for (tab in listOf(Tab.CAST, Tab.DOWNLOADS, Tab.SETTINGS)) {
-                        val selected = if (tab == Tab.CAST) model.tab == Tab.CAST || model.tab == Tab.REMOTE else model.tab == tab
-                        NavigationRailItem(
-                            selected = selected,
-                            onClick = { model.tab = tab },
-                            icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(if (tab == Tab.CAST) "TV" else tab.label) },
-                        )
+        val height = roomDown()
+        val layout = ScreenLayout.of(roomAcross(), height)
+        SideEffect { model.wide = layout.twoPanes }
+        // With both panes on the screen the remote has no destination of its own: it is part of the TV's.
+        val tabs = if (layout.twoPanes) Tab.entries - Tab.REMOTE else Tab.entries
+        val shown = if (layout.twoPanes && model.tab == Tab.REMOTE) Tab.CAST else model.tab
+        val rail = layout.rail
+        val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+        CompositionLocalProvider(LocalWindowHeight provides height) {
+            // One row and one column for both layouts, with the panes at one place in them: what a pane
+            // holds (how far it was moved, what was typed into a box) then stays when the destinations go
+            // from the bottom to the side, which is what happens when a phone is turned.
+            Row(Modifier.fillMaxSize().then(if (rail) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier.imePadding())) {
+                if (rail) {
+                    NavigationRail(containerColor = MaterialTheme.colorScheme.background) {
+                        // Moved up and down where the window is lower than the rail is long (a phone held
+                        // sideways with its keyboard up).
+                        Column(
+                            Modifier.verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Spacer(Modifier.height(12.dp))
+                            for (tab in tabs) {
+                                NavigationRailItem(
+                                    selected = shown == tab,
+                                    onClick = { model.tab = tab },
+                                    icon = { Icon(tab.icon, contentDescription = null) },
+                                    label = { TabLabel(if (layout.twoPanes && tab == Tab.CAST) "TV" else tab.label) },
+                                )
+                            }
+                        }
                     }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    if (model.tab == Tab.SETTINGS) {
-                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                            Pane(Modifier.widthIn(max = 720.dp)) {
-                                SettingsTv(controller, find)
-                                SettingsPlayer(controller, model)
-                                SettingsVideo(controller)
-                                SettingsDevice(controller, model)
-                                SettingsDownloads(controller, pickers)
-                                SettingsAbout()
+                    Box(
+                        Modifier.weight(1f).fillMaxWidth().then(
+                            if (rail) Modifier
+                            else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        ),
+                        contentAlignment = Alignment.TopCenter,
+                    ) { Panes(controller, model, layout.twoPanes, pickers, find, notice) }
+                    MessageBar(
+                        message,
+                        controller::clearMessage,
+                        if (rail) Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                        else Modifier.windowInsetsPadding(sides).padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                    if (!rail) {
+                        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                            for (tab in tabs) {
+                                NavigationBarItem(
+                                    selected = shown == tab,
+                                    onClick = { model.tab = tab },
+                                    icon = { Icon(tab.icon, contentDescription = null) },
+                                    label = { TabLabel(tab.label) },
+                                )
                             }
                         }
-                    } else if (model.tab == Tab.DOWNLOADS) {
-                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                            Pane(Modifier.widthIn(max = 720.dp)) {
-                                DownloadCard(controller)
-                                LibraryCard(controller)
-                            }
-                        }
-                    } else {
-                        Row(Modifier.weight(1f).fillMaxWidth()) {
-                            Pane(Modifier.weight(1.25f)) {
-                                notice()
-                                TvCard(controller, find)
-                                SendCard(controller, model, pickers.file)
-                                DownloadCard(controller)
-                                NowPlayingCard(controller, pickers.subtitles)
-                                QueueCard(controller)
-                            }
-                            Pane(Modifier.weight(1f).widthIn(max = 460.dp), start = 0) {
-                                RemoteCard(controller, model)
-                            }
-                        }
-                    }
-                    MessageBar(message, controller::clearMessage, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
-                }
-            }
-        } else {
-            Column(Modifier.fillMaxSize().imePadding()) {
-                Box(
-                    Modifier.weight(1f).fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
-                ) {
-                    when (model.tab) {
-                        Tab.CAST -> Pane {
-                            notice()
-                            TvCard(controller, find)
-                            SendCard(controller, model, pickers.file)
-                            DownloadCard(controller)
-                            NowPlayingCard(controller, pickers.subtitles)
-                            QueueCard(controller)
-                        }
-                        Tab.DOWNLOADS -> Pane {
-                            DownloadCard(controller)
-                            LibraryCard(controller)
-                        }
-                        Tab.REMOTE -> Pane {
-                            notice()
-                            RemoteStatus(controller)
-                            RemoteCard(controller, model)
-                        }
-                        Tab.SETTINGS -> Pane {
-                            SettingsTv(controller, find)
-                            SettingsPlayer(controller, model)
-                            SettingsVideo(controller)
-                            SettingsDevice(controller, model)
-                            SettingsDownloads(controller, pickers)
-                            SettingsAbout()
-                        }
-                    }
-                }
-                MessageBar(message, controller::clearMessage, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                    for (tab in Tab.entries) {
-                        NavigationBarItem(
-                            selected = model.tab == tab,
-                            onClick = { model.tab = tab },
-                            icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(tab.label) },
-                        )
                     }
                 }
             }
@@ -189,6 +155,70 @@ fun MainScreen(controller: Controller, model: MainViewModel, networkAllowed: Boo
     if (finding) FindDialog(controller) { finding = false }
     if (pairing != PairingState.Idle) PairingDialog(controller, pairing)
     DownloadDialogs(controller)
+}
+
+/** A destination's name, on one line: larger letters grow by a quarter, which is what "Downloads" has room for. */
+@Composable
+private fun TabLabel(text: String) {
+    LettersUpTo(1.25f) { Text(text, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+}
+
+/** What the chosen destination shows: one pane in the middle, or the TV's and the remote's side by side. */
+@Composable
+private fun Panes(
+    controller: Controller,
+    model: MainViewModel,
+    twoPanes: Boolean,
+    pickers: Pickers,
+    find: () -> Unit,
+    notice: @Composable () -> Unit,
+) {
+    val alone = Modifier.widthIn(max = ScreenLayout.PANE)
+    val casting: @Composable ColumnScope.() -> Unit = {
+        notice()
+        TvCard(controller, find)
+        SendCard(controller, model, pickers.file)
+        DownloadCard(controller)
+        NowPlayingCard(controller, pickers.subtitles)
+        QueueCard(controller)
+    }
+    when (model.tab) {
+        Tab.CAST, Tab.REMOTE -> when {
+            twoPanes -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                val (remote, tv) = ScreenLayout.paneWidths(roomAcross())
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center) {
+                    Pane(Modifier.width(tv), content = casting)
+                    Pane(Modifier.width(remote), start = 0) {
+                        RemoteCard(controller, model)
+                    }
+                }
+            }
+            model.tab == Tab.CAST -> Pane(alone, content = casting)
+            else -> Pane(alone) {
+                // In a low window (a phone held sideways) the keys come first: they are what the pane is
+                // opened for, and with the line about the remote above them they would begin under the
+                // screen's edge. The remote's box stands at one place here, so that it keeps what was typed
+                // into it when the phone is turned.
+                val low = LocalWindowHeight.current < ScreenLayout.LOW
+                notice()
+                if (!low) RemoteStatus(controller)
+                RemoteCard(controller, model)
+                if (low) RemoteStatus(controller)
+            }
+        }
+        Tab.DOWNLOADS -> Pane(alone) {
+            DownloadCard(controller)
+            LibraryCard(controller)
+        }
+        Tab.SETTINGS -> Pane(alone) {
+            SettingsTv(controller, find)
+            SettingsPlayer(controller, model)
+            SettingsVideo(controller)
+            SettingsDevice(controller, model)
+            SettingsDownloads(controller, pickers)
+            SettingsAbout()
+        }
+    }
 }
 
 /** One scrolling column of boxes. */

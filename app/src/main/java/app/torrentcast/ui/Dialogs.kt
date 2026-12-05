@@ -156,7 +156,8 @@ fun PairingDialog(controller: Controller, state: PairingState) {
         onDismissRequest = {},
         title = { Text("Pair the remote") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            // Moved up and down where the screen is lower than this is high: a phone held sideways, with its keyboard up.
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 when (state) {
                     is PairingState.Code -> {
                         Text(
@@ -215,6 +216,7 @@ fun LocalNetworkDialog(onAllow: () -> Unit, onLater: () -> Unit) {
                 "Torrent Cast talks to your TV directly, over your home network. Android asks for your permission " +
                     "before an app may do that. The permission is used for nothing else.",
                 style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.verticalScroll(rememberScrollState()),
             )
         },
         confirmButton = { Button(onClick = onAllow) { Text("Continue") } },
